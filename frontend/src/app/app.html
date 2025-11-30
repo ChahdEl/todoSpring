@@ -1,6 +1,5 @@
 <div class="container">
 
-  <!-- Header -->
   <header>
     <h1>Mes Tâches</h1>
     <button mat-icon-button (click)="toggleTheme()">
@@ -8,41 +7,234 @@
     </button>
   </header>
 
-  <!-- Ajout -->
+
   <section class="add-todo">
-    <input #input type="text" placeholder="Nouvelle tâche..." (keyup.enter)="addTodo(input.value); input.value=''">
-    <button mat-mini-fab color="primary" (click)="addTodo(input.value); input.value=''">
-      <mat-icon>add</mat-icon>
-    </button>
+    <div class="add-form">
+      <input #input 
+             type="text" 
+             placeholder="Nouvelle tâche..." 
+             (keyup.enter)="addTodo(input.value, prioritySelect.value, dueDateInput.value); input.value=''; dueDateInput.value=''; prioritySelect.value='MEDIUM'">
+      
+      <div class="add-extras">
+        <select #prioritySelect class="priority-select">
+          <option value="LOW">🟢 Basse</option>
+          <option value="MEDIUM" selected>🟡 Moyenne</option>
+          <option value="HIGH">🟠 Haute</option>
+          <option value="CRITICAL">🔴 Critique</option>
+        </select>
+        
+        <input #dueDateInput type="date" class="date-input">
+      </div>
+      
+      <button mat-mini-fab color="primary" 
+              (click)="addTodo(input.value, prioritySelect.value, dueDateInput.value); input.value=''; dueDateInput.value=''; prioritySelect.value='MEDIUM'">
+        <mat-icon>add</mat-icon>
+      </button>
+    </div>
   </section>
 
-  <!-- Chargement -->
   @if (isLoading()) {
     <div class="skeleton" animate.enter="fadeIn"></div>
     <div class="skeleton" animate.enter="fadeIn"></div>
     <div class="skeleton" animate.enter="fadeIn"></div>
   }
-
-  <!-- Liste -->
   @else {
-    <section class="todos">
-      @for (todo of todos(); track todo.id) {
-        <article class="todo-item" animate.enter="slideIn" animate.leave="slideOut">
-          <label class="checkbox">
-            <input type="checkbox" [checked]="todo.completed" (change)="toggle(todo)">
-            <span class="checkmark"></span>
-          </label>
-          <span [class.completed]="todo.completed">{{ todo.title }}</span>
-          <button mat-icon-button color="warn" (click)="delete(todo.id)">
-            <mat-icon>delete</mat-icon>
-          </button>
-        </article>
-      } @empty {
-        <div class="empty" animate.enter="fadeIn">
-          <mat-icon>check_circle</mat-icon>
-          <p>Aucune tâche ! Profite</p>
+    <section class="board">
+     
+      <div class="column todo-column"
+           (dragover)="onDragOver($event)"
+           (drop)="onDrop($event, 'TODO')">
+        <div class="column-header">
+          <mat-icon>pending_actions</mat-icon>
+          <h2>À Faire</h2>
+          <span class="count">{{ getTodosByStatus('TODO').length }}</span>
         </div>
-      }
+        
+        <div class="tasks">
+          @for (todo of getTodosByStatus('TODO'); track todo.id) {
+            <article class="todo-item" 
+                     [class.priority-low]="todo.priority === 'LOW'"
+                     [class.priority-medium]="todo.priority === 'MEDIUM'"
+                     [class.priority-high]="todo.priority === 'HIGH'"
+                     [class.priority-critical]="todo.priority === 'CRITICAL'"
+                     draggable="true"
+                     (dragstart)="onDragStart($event, todo)"
+                     (dragend)="onDragEnd($event)"
+                     animate.enter="slideIn" 
+                     animate.leave="slideOut">
+              
+              <mat-icon class="drag-handle">drag_indicator</mat-icon>
+              
+              <div class="task-content">
+                <span class="task-title">{{ todo.title }}</span>
+                
+                <div class="task-meta">
+                  <span class="priority-badge" [class]="'priority-' + todo.priority">
+                    {{ getPriorityLabel(todo.priority) }}
+                  </span>
+                  
+                  @if (todo.dueDate) {
+                    <span class="date-badge" [class.overdue]="isOverdue(todo.dueDate)">
+                      <mat-icon>event</mat-icon>
+                      {{ formatDate(todo.dueDate) }}
+                    </span>
+                  }
+                </div>
+              </div>
+              
+              <button mat-icon-button 
+                      class="edit-btn" 
+                      (click)="editTodo(todo)"
+                      title="Modifier">
+                <mat-icon>edit</mat-icon>
+              </button>
+            </article>
+          } @empty {
+            <div class="empty-column">
+              <mat-icon>check_circle_outline</mat-icon>
+              <p>Aucune tâche</p>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="column done-column"
+           (dragover)="onDragOver($event)"
+           (drop)="onDrop($event, 'DONE')">
+        <div class="column-header">
+          <mat-icon>check_circle</mat-icon>
+          <h2>Terminées</h2>
+          <span class="count">{{ getTodosByStatus('DONE').length }}</span>
+        </div>
+        
+        <div class="tasks">
+          @for (todo of getTodosByStatus('DONE'); track todo.id) {
+            <article class="todo-item done" 
+                     draggable="true"
+                     (dragstart)="onDragStart($event, todo)"
+                     (dragend)="onDragEnd($event)"
+                     animate.enter="slideIn" 
+                     animate.leave="slideOut">
+              
+              <mat-icon class="drag-handle">drag_indicator</mat-icon>
+              
+              <div class="task-content">
+                <span class="task-title">{{ todo.title }}</span>
+                
+                <div class="task-meta">
+                  @if (todo.dueDate) {
+                    <span class="date-badge completed-date">
+                      <mat-icon>event</mat-icon>
+                      {{ formatDate(todo.dueDate) }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </article>
+          } @empty {
+            <div class="empty-column">
+              <mat-icon>celebration</mat-icon>
+              <p>Aucune tâche terminée</p>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="column cancelled-column"
+           (dragover)="onDragOver($event)"
+           (drop)="onDrop($event, 'CANCELLED')">
+        <div class="column-header">
+          <mat-icon>cancel</mat-icon>
+          <h2>Annulées</h2>
+          <span class="count">{{ getTodosByStatus('CANCELLED').length }}</span>
+        </div>
+        
+        <div class="tasks">
+          @for (todo of getTodosByStatus('CANCELLED'); track todo.id) {
+            <article class="todo-item cancelled" 
+                     draggable="true"
+                     (dragstart)="onDragStart($event, todo)"
+                     (dragend)="onDragEnd($event)"
+                     animate.enter="slideIn" 
+                     animate.leave="slideOut">
+              
+              <mat-icon class="drag-handle">drag_indicator</mat-icon>
+              
+              <div class="task-content">
+                <span class="task-title">{{ todo.title }}</span>
+                
+                <div class="task-meta">
+                  @if (todo.dueDate) {
+                    <span class="date-badge">
+                      <mat-icon>event</mat-icon>
+                      {{ formatDate(todo.dueDate) }}
+                    </span>
+                  }
+                </div>
+              </div>
+              
+              <button mat-icon-button 
+                      class="delete-btn" 
+                      color="warn" 
+                      (click)="delete(todo.id)"
+                      title="Supprimer définitivement">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </article>
+          } @empty {
+            <div class="empty-column">
+              <mat-icon>block</mat-icon>
+              <p>Aucune tâche annulée</p>
+            </div>
+          }
+        </div>
+      </div>
+
     </section>
+    <div class="instructions">
+      <mat-icon>info</mat-icon>
+      <p>Glissez-déposez les tâches entre les colonnes • Les tâches urgentes sont en rouge</p>
+    </div>
   }
 </div>
+
+<!-- Modal d'édition -->
+@if (editingTodo()) {
+  <div class="modal-overlay" (click)="cancelEdit()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <h2>Modifier la tâche</h2>
+      
+      <div class="form-group">
+        <label>Titre</label>
+        <input type="text" 
+               [(ngModel)]="editTitle" 
+               class="edit-input"
+               placeholder="Titre de la tâche">
+      </div>
+      
+      <div class="form-group">
+        <label>Priorité</label>
+        <select [(ngModel)]="editPriority" class="edit-select">
+          <option value="LOW">🟢 Basse</option>
+          <option value="MEDIUM">🟡 Moyenne</option>
+          <option value="HIGH">🟠 Haute</option>
+          <option value="CRITICAL">🔴 Critique</option>
+        </select>
+      </div>
+      
+      <div class="form-group">
+        <label>Date d'échéance</label>
+        <input type="date" 
+               [(ngModel)]="editDueDate" 
+               class="edit-input">
+      </div>
+      
+      <div class="modal-actions">
+        <button mat-button (click)="cancelEdit()">Annuler</button>
+        <button mat-raised-button color="primary" (click)="saveEdit()">
+          Enregistrer
+        </button>
+      </div>
+    </div>
+  </div>
+}
